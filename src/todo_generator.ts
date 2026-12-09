@@ -513,23 +513,20 @@ function validatedProgressEntries(
   firstTaskIndex: number,
 ): Array<{ taskId: string; title: string; done: boolean }> {
   const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
-  const visible = visibleLineIndexes(lines);
-  const progressIndex = visible.find((idx) => idx < firstTaskIndex && /^##\s+Progress\s*$/i.test(lines[idx].trim()));
+  const visible = visibleLineIndexes(lines, firstTaskIndex);
+  const progressIndex = visible.find((idx) => /^##\s+Progress\s*$/i.test(lines[idx].trim()));
   if (progressIndex === undefined) {
     throw new TodoGenerationError("TODO markdown must include a `## Progress` section before task sections.");
   }
-  const separatorIndex = visible.find(
-    (idx) => idx > progressIndex && idx < firstTaskIndex && /^---\s*$/.test(lines[idx].trim()),
-  );
+  const separatorIndex = visible.find((idx) => idx > progressIndex && /^---\s*$/.test(lines[idx].trim()));
   if (separatorIndex === undefined) {
     throw new TodoGenerationError("TODO markdown must include a `---` separator before task sections.");
   }
 
   const entries: Array<{ taskId: string; title: string; done: boolean }> = [];
-  for (let idx = progressIndex + 1; idx < separatorIndex; idx += 1) {
-    if (!visible.includes(idx)) {
-      continue;
-    }
+  for (const idx of visible) {
+    if (idx <= progressIndex) continue;
+    if (idx >= separatorIndex) break;
     const match = /^\s*-\s+\[([ xX])\]\s+TODO\s+(\d+)\s+[—-]\s+(.+?)\s*$/.exec(lines[idx]);
     if (match) {
       entries.push({ taskId: match[2], title: match[3].trim(), done: match[1].toLowerCase() === "x" });
@@ -540,10 +537,10 @@ function validatedProgressEntries(
   return entries;
 }
 
-function visibleLineIndexes(lines: readonly string[]): number[] {
+function visibleLineIndexes(lines: readonly string[], endIndex: number): number[] {
   const indexes: number[] = [];
   let fence: string | undefined;
-  for (let idx = 0; idx < lines.length; idx += 1) {
+  for (let idx = 0; idx < endIndex; idx += 1) {
     const match = /^\s*(`{3,}|~{3,})/.exec(lines[idx]);
     if (match) {
       const marker = match[1];

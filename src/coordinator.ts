@@ -2822,14 +2822,15 @@ function emitWorkerEventProgress(
     const receivedLength = (runtime.workerTextLengthByWorker.get(worker) ?? 0) + event.textDelta.length;
     runtime.workerTextByWorker.set(worker, workerText);
     runtime.workerTextLengthByWorker.set(worker, receivedLength);
-    const streamedStatus = activeStatusFromWorkerText(workerText);
     const publishedLength = runtime.workerTextPublishedLengthByWorker.get(worker) ?? 0;
     const publishedAt = runtime.workerTextPublishedAtByWorker.get(worker);
     const nowMs = runtime.now().getTime();
     const sentenceBoundary = /[\n.!?:]\s*$/.test(event.textDelta);
     const enoughTimeElapsed = publishedAt === undefined || nowMs - publishedAt >= WORKER_PROGRESS_MIN_INTERVAL_MS;
     const enoughNewText = receivedLength - publishedLength >= WORKER_PROGRESS_MIN_CHARACTER_DELTA;
-    if (streamedStatus && ((sentenceBoundary && enoughTimeElapsed) || enoughNewText)) {
+    if ((sentenceBoundary && enoughTimeElapsed) || enoughNewText) {
+      const streamedStatus = activeStatusFromWorkerText(workerText);
+      if (!streamedStatus) return;
       activeStatus = streamedStatus;
       runtime.workerActivityByWorker.set(worker, activeStatus);
       runtime.workerTextPublishedLengthByWorker.set(worker, receivedLength);
@@ -3015,25 +3016,33 @@ function emitTaskOutcomeProgress(
 }
 
 function taskProgressAttempts(tasks: readonly Task[], attempts: readonly TaskAttemptSummary[]): TaskAttemptSummary[] {
+  // Most attempts have a fingerprint. Normalize each task's full section at
+  // most once per snapshot lookup, keeping ambiguous fingerprints unmatched.
+  let byFingerprint: Map<string, Task | undefined> | undefined;
+  const matchFingerprint = (fingerprint: string): Task | undefined => {
+    if (!byFingerprint) {
+      byFingerprint = new Map();
+      for (const task of tasks) {
+        const key = taskSemanticFingerprint(task);
+        byFingerprint.set(key, byFingerprint.has(key) ? undefined : task);
+      }
+    }
+    return byFingerprint.get(fingerprint);
+  };
+
   return attempts.flatMap((attempt) => {
     if (attempt.obsolete) {
       return [];
     }
-    const fingerprintMatches = attempt.taskFingerprint
-      ? tasks.filter((task) => taskSemanticFingerprint(task) === attempt.taskFingerprint)
-      : [];
     const stableMatches =
       !attempt.taskFingerprint && attempt.taskStableId
         ? tasks.filter((task) => task.stableId === attempt.taskStableId)
         : [];
-    const matched =
-      fingerprintMatches.length === 1
-        ? fingerprintMatches[0]
-        : stableMatches.length === 1
-          ? stableMatches[0]
-          : !attempt.taskFingerprint
-            ? tasks.find((task) => task.taskId === attempt.taskId && task.title === attempt.title)
-            : undefined;
+    const matched = attempt.taskFingerprint
+      ? matchFingerprint(attempt.taskFingerprint)
+      : stableMatches.length === 1
+        ? stableMatches[0]
+        : tasks.find((task) => task.taskId === attempt.taskId && task.title === attempt.title);
     return matched ? [{ ...attempt, taskId: matched.taskId, title: matched.title }] : [];
   });
 }

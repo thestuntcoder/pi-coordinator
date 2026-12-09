@@ -114,11 +114,11 @@ function findStableId(lines: string[], startIdx: number, endIdx: number): string
   return undefined;
 }
 
-function findProgressDone(lines: string[], taskId: string): boolean | undefined {
-  const regex = progressRegexForTask(taskId);
+function progressByTaskId(lines: string[]): Map<string, boolean> {
+  const progress = new Map<string, boolean>();
   const progressStart = lines.findIndex((line) => GLOBAL_PROGRESS_HEADING_RE.test(stripLineBreaks(line).trim()));
   if (progressStart < 0) {
-    return undefined;
+    return progress;
   }
 
   for (let idx = progressStart + 1; idx < lines.length; idx += 1) {
@@ -126,13 +126,13 @@ function findProgressDone(lines: string[], taskId: string): boolean | undefined 
     if (/^\s*---\s*$/.test(stripped) || TASK_HEADING_RE.test(stripped)) {
       break;
     }
-    const match = regex.exec(stripped);
-    if (match) {
-      return match[2].toLowerCase() === "x";
+    const match = /^\s*-\s+\[([ xX])\]\s+TODO\s+(\d+)\b.*$/.exec(stripped);
+    if (match && !progress.has(match[2])) {
+      progress.set(match[2], match[1].toLowerCase() === "x");
     }
   }
 
-  return undefined;
+  return progress;
 }
 
 function findStatusItems(lines: string[], startIdx: number, endIdx: number): TaskStatusItem[] {
@@ -218,10 +218,11 @@ export function parseTasks(markdown: string): Task[] {
     throw new TodoParseError("No task sections found. Expected headings like `## TODO 1 — Task title`.");
   }
 
+  const progress = progressByTaskId(lines);
   return headings.map((heading, pos) => {
     const endIdx = pos + 1 < headings.length ? headings[pos + 1].startIdx : lines.length;
     const section = `${lines.slice(heading.startIdx, endIdx).join("").trimEnd()}\n`;
-    const progressDone = findProgressDone(lines, heading.taskId);
+    const progressDone = progress.get(heading.taskId);
     const statusItems = findStatusItems(lines, heading.startIdx, endIdx);
     const statusCheckboxes = statusItems.map((item) => item.done);
     const done = progressDone ?? (statusCheckboxes.length > 0 ? statusCheckboxes.every(Boolean) : false);

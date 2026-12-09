@@ -136,6 +136,24 @@ const statusOnly = `## TODO 3 — Status only
 - [X] Step two
 `;
 assert.equal(parseTasks(statusOnly)[0].done, true);
+
+// Keep the first exact ID match; entries outside the progress block don't count.
+const indexedProgress = [
+  "## Progress",
+  "- [x] TODO 1a",
+  "- [ ] TODO 01",
+  "- [X] TODO 1",
+  "- [ ] TODO 1",
+  "---",
+  "- [x] TODO 2",
+  "## TODO 01 — Leading zero",
+  "## TODO 1 — First",
+  "## TODO 2 — No progress entry",
+].join("\r\n");
+assert.deepEqual(
+  parseTasks(indexedProgress).map((task) => task.progressDone),
+  [false, true, undefined],
+);
 assert.equal(todoGlobalInstructions(markdown), "# Pi Long Task TODO\n\nGlobal guardrail line.");
 assert.equal(todoGlobalInstructions("Intro\n## TODO 1 — Direct task\nbody"), "Intro");
 assert.equal(todoGlobalInstructions("abcdef", 3), "abc\n\n[truncated by Pi Long Task]");

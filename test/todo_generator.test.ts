@@ -210,6 +210,7 @@ assert.deepEqual(
   [true, false],
 );
 validateTodoMarkdown(normalizedResume);
+validateTodoMarkdown(generated.replace("## Progress", "## Progress\n\n~~~\n---\n- [ ] TODO 99 — Fenced example\n~~~"));
 
 const emptyStatus = generatedTodoMarkdown(["Empty status"]).replace(
   "**Status:**\n- [ ] Complete empty status",

@@ -2,6 +2,13 @@
 
 Notable changes to Pi Long Task are recorded here. This project follows semantic versioning.
 
+## 0.7.3 - 2026-12-09
+
+### Performance
+
+- Parse the progress checklist once per plan and validate visible progress lines without repeated searches. In a local 1,000-task benchmark, median parse time fell from 60 ms to 3 ms and validation from 60 ms to 4 ms.
+- Compute task fingerprints once per attempt-history lookup and format streamed worker text only when a progress update is due. Model settings, retry limits, and verification steps are unchanged.
+
 ## 0.7.2 - 2026-09-23
 
 ### Changed
